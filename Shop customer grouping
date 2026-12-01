@@ -1,0 +1,39 @@
+# 7. Shop Customer Grouping (Clustering / Unsupervised)
+import numpy as np
+import pandas as pd
+from sklearn.preprocessing import StandardScaler
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+ 
+np.random.seed(5)
+# Four hidden customer types (we pretend we don't know them)
+groups = [
+    (200, 25, 30, 4),    # (count, avg_age, yearly_spend_in_$100s, visits_per_month)
+    (150, 45, 80, 2),
+    (120, 35, 15, 10),
+    (100, 60, 50, 6),
+]
+rows = []
+for count, age, spend, visits in groups:
+    for _ in range(count):
+        rows.append([np.random.normal(age, 5), np.random.normal(spend, 8) * 100,
+                     max(0.5, np.random.normal(visits, 1.2))])
+df = pd.DataFrame(rows, columns=["age", "annual_spend", "visits_per_month"]).round(1)
+ 
+X = StandardScaler().fit_transform(df)
+ 
+# Pick the number of groups using silhouette score
+print("Shop Customer Grouping")
+scores = {}
+for k in range(2, 8):
+    labels = KMeans(n_clusters=k, n_init=10, random_state=5).fit_predict(X)
+    scores[k] = silhouette_score(X, labels)
+    print(f"  k={k}: silhouette={scores[k]:.3f}")
+best_k = max(scores, key=scores.get)
+print(f"  Best number of groups: {best_k}")
+ 
+df["group"] = KMeans(n_clusters=best_k, n_init=10, random_state=5).fit_predict(X)
+summary = df.groupby("group").agg(customers=("age", "size"), avg_age=("age", "mean"),
+                                  avg_spend=("annual_spend", "mean"),
+                                  avg_visits=("visits_per_month", "mean")).round(1)
+print(summary.to_string())
