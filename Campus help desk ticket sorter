@@ -1,0 +1,45 @@
+# 4. Campus Helpdesk Ticket Sorter (Text Classification)
+import random
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import classification_report
+ 
+random.seed(1)
+templates = {
+    "IT": ["can't connect to wifi in {p}", "forgot my password for the student portal",
+           "laptop won't connect to eduroam", "printer in {p} not working",
+           "email login keeps failing", "moodle page won't load",
+           "wifi keeps dropping in my dorm", "internet is slow in my room",
+           "no wifi in {p}", "wifi signal weak in my dorm room"],
+    "Housing": ["heater broken in my room in {p}", "leaking sink in {p}",
+                "need a room change", "lost my dorm key", "noise complaint about neighbours in {p}",
+                "mold in bathroom", "radiator not heating my room", "my room is too cold"],
+    "Finance": ["tuition payment didn't go through", "question about my scholarship",
+                "need a receipt for fees", "refund for dropped course",
+                "late fee on my account", "how do I set up a payment plan"],
+    "Academic": ["can't register for course in {p}", "need to change my major",
+                 "missing grade on transcript", "request for exam deferral",
+                 "prerequisite override needed", "how to book an advisor meeting"],
+}
+places = ["the library", "Building A", "residence hall", "the science centre", "room 204"]
+texts, labels = [], []
+for label, temps in templates.items():
+    for _ in range(80):
+        texts.append(random.choice(temps).format(p=random.choice(places)))
+        labels.append(label)
+ 
+X_train, X_test, y_train, y_test = train_test_split(
+    texts, labels, test_size=0.25, random_state=1, stratify=labels)
+ 
+model = Pipeline([("tfidf", TfidfVectorizer(ngram_range=(1, 2))),
+                  ("clf", LogisticRegression(max_iter=1000))])
+model.fit(X_train, y_train)
+ 
+print("Campus Helpdesk Ticket Sorter")
+print(classification_report(y_test, model.predict(X_test)))
+new = ["wifi cuts out in my dorm room", "my scholarship money hasn't arrived",
+       "the radiator in my room is cold", "I need to drop a course before the deadline"]
+for t, p in zip(new, model.predict(new)):
+    print(f"  '{t}' -> {p}")
