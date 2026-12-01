@@ -1,0 +1,67 @@
+# 8. Book Recommendation System (Content-based + Collaborative)
+import numpy as np
+import pandas as pd
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
+ 
+books = pd.DataFrame({
+    "title": ["The Hobbit", "Dune", "Pride and Prejudice", "1984", "Brave New World",
+              "The Name of the Wind", "Emma", "Foundation", "Gone Girl", "The Silent Patient",
+              "Sapiens", "Educated"],
+    "description": [
+        "fantasy adventure dragon wizard quest dwarves",
+        "science fiction desert planet empire politics",
+        "romance classic society marriage england",
+        "dystopian surveillance totalitarian government classic",
+        "dystopian society control science future classic",
+        "fantasy magic wizard school adventure",
+        "romance classic matchmaking society england",
+        "science fiction galactic empire future mathematics",
+        "thriller mystery marriage crime twist",
+        "thriller psychological mystery crime therapist",
+        "nonfiction history humanity evolution society",
+        "nonfiction memoir education family",
+    ],
+})
+ 
+# --- Part A: content-based (books that sound alike) ---
+tfidf = TfidfVectorizer()
+sim = cosine_similarity(tfidf.fit_transform(books["description"]))
+ 
+def similar_books(title, n=3):
+    i = books.index[books["title"] == title][0]
+    order = sim[i].argsort()[::-1]
+    return [books.loc[j, "title"] for j in order if j != i][:n]
+ 
+print("Book Recommendation System")
+print("  Content-based:")
+for t in ["The Hobbit", "1984", "Gone Girl"]:
+    print(f"    Liked '{t}' -> {similar_books(t)}")
+ 
+# --- Part B: collaborative (readers who liked the same things) ---
+np.random.seed(8)
+users = [f"user{i}" for i in range(1, 9)]
+ratings = pd.DataFrame(0, index=users, columns=books["title"])
+taste = {"fantasy": ["The Hobbit", "The Name of the Wind", "Dune", "Foundation"],
+         "classic": ["Pride and Prejudice", "Emma", "1984", "Brave New World"],
+         "thriller": ["Gone Girl", "The Silent Patient", "Educated", "Sapiens"]}
+for u, kind in zip(users, ["fantasy", "fantasy", "fantasy", "classic", "classic",
+                           "thriller", "thriller", "fantasy"]):
+    for b in np.random.choice(taste[kind], 3, replace=False):
+        ratings.loc[u, b] = np.random.randint(4, 6)
+ 
+user_sim = cosine_similarity(ratings)
+ 
+def recommend_for(user, n=3):
+    i = users.index(user)
+    weights = user_sim[i].copy(); weights[i] = 0
+    scores = weights @ ratings.values / (weights.sum() + 1e-9)
+    scores = pd.Series(scores, index=ratings.columns)
+    scores = scores[ratings.loc[user] == 0]          # only unread books
+    return scores.sort_values(ascending=False).head(n).index.tolist()
+ 
+print("  Collaborative:")
+for u in ["user1", "user4", "user6"]:
+    read = ratings.columns[ratings.loc[u] > 0].tolist()
+    print(f"    {u} read {read}")
+    print(f"      -> recommend {recommend_for(u)}")
