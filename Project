@@ -1,0 +1,241 @@
+import streamlit as st
+import numpy as np
+import pandas as pd
+from sklearn.model_selection import train_test_split
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.compose import ColumnTransformer
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+from sklearn.pipeline import Pipeline
+from sklearn.metrics import mean_absolute_error, r2_score, accuracy_score
+from sklearn.datasets import load_digits
+from sklearn.svm import SVC
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.cluster import KMeans
+from sklearn.metrics import silhouette_score
+from sklearn.metrics.pairwise import cosine_similarity
+
+st.set_page_config(page_title="ML Projects - Presentation", layout="wide")
+st.title("🤖 Machine Learning Projects")
+st.caption("8 projects • scikit-learn • Interactive demo for presentation")
+
+# ---------- TRAIN ALL MODELS ONCE ----------
+@st.cache_resource
+def train_all():
+    models = {}
+
+    # 1. Meal Demand
+    np.random.seed(42); n=730
+    df = pd.DataFrame({
+        "day_of_week": np.random.randint(0,7,n),
+        "is_exam_week": np.random.binomial(1,0.15,n),
+        "is_holiday": np.random.binomial(1,0.08,n),
+        "temperature_c": np.random.normal(10,10,n).round(1),
+        "special_menu": np.random.binomial(1,0.2,n),
+    })
+    df["meals_served"] = (800 -250*(df["day_of_week"]>=5) +150*df["is_exam_week"]
+        -400*df["is_holiday"] -4*df["temperature_c"] +120*df["special_menu"]
+        + np.random.normal(0,40,n)).clip(lower=50).round()
+    Xtr,Xte,ytr,yte = train_test_split(df.drop(columns="meals_served"), df["meals_served"], test_size=0.2, random_state=42)
+    m1 = RandomForestRegressor(n_estimators=200, random_state=42).fit(Xtr,ytr)
+    models["meal"] = (m1, mean_absolute_error(yte,m1.predict(Xte)), r2_score(yte,m1.predict(Xte)))
+
+    # 2. Laptop Price
+    np.random.seed(0); n=1500
+    brands=["Apple","Dell","HP","Lenovo","Asus","Acer"]
+    bonus={"Apple":300,"Dell":80,"HP":40,"Lenovo":60,"Asus":30,"Acer":0}
+    df = pd.DataFrame({
+        "brand": np.random.choice(brands,n),
+        "ram_gb": np.random.choice([4,8,16,32],n),
+        "storage_gb": np.random.choice([128,256,512,1024],n),
+        "age_years": np.random.randint(0,7,n),
+        "condition": np.random.choice(["Poor","Good","Excellent"],n),
+        "has_ssd": np.random.binomial(1,0.8,n),
+    })
+    cm = df["condition"].map({"Poor":0.7,"Good":1.0,"Excellent":1.15})
+    df["price"] = ((200+df["brand"].map(bonus)+15*df["ram_gb"]+0.3*df["storage_gb"]+60*df["has_ssd"])
+        *(0.85**df["age_years"])*cm + np.random.normal(0,30,n)).clip(lower=40).round(2)
+    pre = ColumnTransformer([("cat", OneHotEncoder(handle_unknown="ignore"), ["brand","condition"])], remainder="passthrough")
+    m2 = Pipeline([("prep",pre),("gbr",GradientBoostingRegressor(random_state=0))])
+    Xtr,Xte,ytr,yte = train_test_split(df.drop(columns="price"), df["price"], test_size=0.2, random_state=0)
+    m2.fit(Xtr,ytr)
+    models["laptop"] = (m2, mean_absolute_error(yte,m2.predict(Xte)), r2_score(yte,m2.predict(Xte)))
+
+    # 3. Digits
+    d = load_digits()
+    Xtr,Xte,ytr,yte = train_test_split(d.data,d.target,test_size=0.2,random_state=42,stratify=d.target)
+    m3 = Pipeline([("scale",StandardScaler()),("svm",SVC(kernel="rbf",C=10))]).fit(Xtr,ytr)
+    models["digit"] = (m3, accuracy_score(yte,m3.predict(Xte)), d)
+
+    # 4. Helpdesk
+    import random; random.seed(1)
+    templates={
+        "IT":["can't connect to wifi in {p}","forgot my password","laptop won't connect to eduroam","printer in {p} not working","email login keeps failing","wifi keeps dropping in my dorm"],
+        "Housing":["heater broken in my room","leaking sink in {p}","need a room change","lost my dorm key","mold in bathroom","radiator not heating"],
+        "Finance":["tuition payment didn't go through","question about my scholarship","need a receipt for fees","refund for dropped course","late fee on my account"],
+        "Academic":["can't register for course","need to change my major","missing grade on transcript","request for exam deferral","how to book an advisor meeting"],
+    }
+    places=["the library","Building A","residence hall","the science centre","room 204"]
+    texts,labels=[],[]
+    for lab,temps in templates.items():
+        for _ in range(80):
+            texts.append(random.choice(temps).format(p=random.choice(places))); labels.append(lab)
+    m4 = Pipeline([("tfidf",TfidfVectorizer(ngram_range=(1,2))),("clf",LogisticRegression(max_iter=1000))]).fit(texts,labels)
+    models["helpdesk"]=m4
+
+    # 5. Concrete
+    np.random.seed(7); n=1000
+    df=pd.DataFrame({
+        "cement":np.random.uniform(100,540,n),"slag":np.random.uniform(0,300,n),
+        "fly_ash":np.random.uniform(0,200,n),"water":np.random.uniform(120,250,n),
+        "superplasticizer":np.random.uniform(0,30,n),"coarse_agg":np.random.uniform(800,1150,n),
+        "fine_agg":np.random.uniform(590,990,n),"age_days":np.random.choice([3,7,14,28,56,90,180,365],n),
+    })
+    binder=df["cement"]+0.6*df["slag"]+0.4*df["fly_ash"]; wb=df["water"]/binder
+    df["strength_mpa"]=(90*np.exp(-1.5*wb)*np.log1p(df["age_days"])/np.log1p(28)*0.75+0.3*df["superplasticizer"]+np.random.normal(0,3,n)).clip(lower=2).round(2)
+    Xtr,Xte,ytr,yte=train_test_split(df.drop(columns="strength_mpa"),df["strength_mpa"],test_size=0.2,random_state=7)
+    m5=RandomForestRegressor(n_estimators=300,random_state=7).fit(Xtr,ytr)
+    models["concrete"]=(m5, mean_absolute_error(yte,m5.predict(Xte)), r2_score(yte,m5.predict(Xte)), pd.Series(m5.feature_importances_,index=Xtr.columns).sort_values(ascending=False))
+
+    # 6. Delivery
+    np.random.seed(3); n=2000
+    df=pd.DataFrame({
+        "distance_km":np.random.uniform(0.5,15,n).round(2),"hour":np.random.randint(8,23,n),
+        "weather":np.random.choice(["Clear","Rain","Snow"],n,p=[0.6,0.3,0.1]),
+        "vehicle":np.random.choice(["Bike","Scooter","Car"],n),"num_items":np.random.randint(1,8,n),
+    })
+    speed=df["vehicle"].map({"Bike":12,"Scooter":22,"Car":28})
+    wd=df["weather"].map({"Clear":0,"Rain":6,"Snow":15}); rush=df["hour"].isin([12,13,17,18,19]).astype(int)
+    df["minutes"]=(8+1.5*df["num_items"]+60*df["distance_km"]/speed+wd+7*rush+np.random.normal(0,3,n)).clip(lower=5).round(1)
+    pre2=ColumnTransformer([("cat",OneHotEncoder(),["weather","vehicle"])],remainder="passthrough")
+    m6=Pipeline([("prep",pre2),("gbr",GradientBoostingRegressor(random_state=3))])
+    Xtr,Xte,ytr,yte=train_test_split(df.drop(columns="minutes"),df["minutes"],test_size=0.2,random_state=3)
+    m6.fit(Xtr,ytr)
+    models["delivery"]=(m6, mean_absolute_error(yte,m6.predict(Xte)), r2_score(yte,m6.predict(Xte)))
+
+    # 7. Customer Grouping
+    np.random.seed(5); rows=[]
+    for count,age,spend,visits in [(200,25,30,4),(150,45,80,2),(120,35,15,10),(100,60,50,6)]:
+        for _ in range(count):
+            rows.append([np.random.normal(age,5), np.random.normal(spend,8)*100, max(0.5,np.random.normal(visits,1.2))])
+    cdf=pd.DataFrame(rows,columns=["age","annual_spend","visits_per_month"]).round(1)
+    Xs=StandardScaler().fit_transform(cdf)
+    scores={k: silhouette_score(Xs, KMeans(n_clusters=k,n_init=10,random_state=5).fit_predict(Xs)) for k in range(2,8)}
+    best=max(scores,key=scores.get)
+    cdf["group"]=KMeans(n_clusters=best,n_init=10,random_state=5).fit_predict(Xs)
+    models["customer"]=(cdf,scores,best)
+
+    # 8. Books
+    books=pd.DataFrame({
+        "title":["The Hobbit","Dune","Pride and Prejudice","1984","Brave New World","The Name of the Wind","Emma","Foundation","Gone Girl","The Silent Patient","Sapiens","Educated"],
+        "description":["fantasy adventure dragon wizard quest dwarves","science fiction desert planet empire politics","romance classic society marriage england","dystopian surveillance totalitarian government classic","dystopian society control science future classic","fantasy magic wizard school adventure","romance classic matchmaking society england","science fiction galactic empire future mathematics","thriller mystery marriage crime twist","thriller psychological mystery crime therapist","nonfiction history humanity evolution society","nonfiction memoir education family"],
+    })
+    tfidf=TfidfVectorizer(); sim=cosine_similarity(tfidf.fit_transform(books["description"]))
+    models["books"]=(books,sim)
+    return models
+
+M = train_all()
+
+# ---------- SIDEBAR NAV ----------
+choice = st.sidebar.radio("Choose Project", [
+    "1. Campus Meal Demand",
+    "2. Used Laptop Price",
+    "3. Digit Recognizer",
+    "4. Helpdesk Ticket Sorter",
+    "5. Concrete Strength",
+    "6. Delivery Time",
+    "7. Customer Grouping",
+    "8. Book Recommender",
+])
+
+# ---------- PAGES ----------
+if choice.startswith("1."):
+    st.header("🍽️ 1. Campus Meal Demand")
+    m,mae,r2 = M["meal"]
+    st.metric("MAE", f"{mae:.1f} meals"); st.metric("R²", f"{r2:.3f}")
+    c1,c2,c3,c4,c5 = st.columns(5)
+    dow=c1.selectbox("Day", ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"])
+    exam=c2.checkbox("Exam week"); hol=c3.checkbox("Holiday")
+    temp=c4.slider("Temp °C", -20, 30, -5); special=c5.checkbox("Special menu")
+    inp=pd.DataFrame([{"day_of_week":["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].index(dow),"is_exam_week":int(exam),"is_holiday":int(hol),"temperature_c":temp,"special_menu":int(special)}])
+    if st.button("Predict Meals", key="p1"):
+        st.success(f"**Predicted: {m.predict(inp)[0]:.0f} meals**")
+
+elif choice.startswith("2."):
+    st.header("💻 2. Used Laptop Price")
+    m,mae,r2 = M["laptop"]
+    st.metric("MAE", f"${mae:.2f}"); st.metric("R²", f"{r2:.3f}")
+    c1,c2,c3=st.columns(3)
+    brand=c1.selectbox("Brand", ["Apple","Dell","HP","Lenovo","Asus","Acer"])
+    ram=c2.selectbox("RAM GB", [4,8,16,32]); storage=c3.selectbox("Storage GB", [128,256,512,1024])
+    c4,c5,c6=st.columns(3)
+    age=c4.slider("Age (years)",0,6,3); cond=c5.selectbox("Condition",["Poor","Good","Excellent"]); ssd=c6.checkbox("Has SSD", True)
+    inp=pd.DataFrame([{"brand":brand,"ram_gb":ram,"storage_gb":storage,"age_years":age,"condition":cond,"has_ssd":int(ssd)}])
+    if st.button("Estimate Price", key="p2"):
+        st.success(f"**Estimated Price: ${m.predict(inp)[0]:.2f}**")
+
+elif choice.startswith("3."):
+    st.header("✍️ 3. Handwritten Digit Recognizer")
+    m,acc,d = M["digit"]
+    st.metric("Accuracy", f"{acc:.3f}")
+    st.write("Pick a test image and see what the model thinks it is:")
+    idx = st.slider("Test image #", 0, 359, 0)
+    # test set is last 20% - recreate same split for demo
+    from sklearn.model_selection import train_test_split as tts
+    _, Xte, _, yte = tts(d.data, d.target, test_size=0.2, random_state=42, stratify=d.target)
+    img = Xte[idx].reshape(8,8)
+    st.image((img/16), width=200, caption=f"True label: {yte[idx]}")
+    if st.button("Predict Digit", key="p3"):
+        st.success(f"**Model predicts: {m.predict([Xte[idx]])[0]}**")
+
+elif choice.startswith("4."):
+    st.header("🎫 4. Helpdesk Ticket Sorter")
+    m = M["helpdesk"]
+    text = st.text_area("Type a ticket:", "wifi cuts out in my dorm room")
+    if st.button("Sort Ticket", key="p4"):
+        st.success(f"**Category: {m.predict([text])[0]}**")
+    st.write("Try: *my scholarship hasn't arrived* / *radiator is cold* / *need to drop a course*")
+
+elif choice.startswith("5."):
+    st.header("🏗️ 5. Concrete Strength")
+    m,mae,r2,imp = M["concrete"]
+    st.metric("MAE", f"{mae:.2f} MPa"); st.metric("R²", f"{r2:.3f}")
+    st.bar_chart(imp.head(4))
+    c1,c2,c3,c4=st.columns(4)
+    cement=c1.slider("Cement",100,540,350); water=c2.slider("Water",120,250,180)
+    slag=c3.slider("Slag",0,300,50); age=c4.selectbox("Age days",[3,7,14,28,56,90,180,365])
+    inp=pd.DataFrame([{"cement":cement,"slag":slag,"fly_ash":50,"water":water,"superplasticizer":10,"coarse_agg":1000,"fine_agg":800,"age_days":age}])
+    if st.button("Predict Strength", key="p5"):
+        st.success(f"**Strength: {m.predict(inp)[0]:.1f} MPa**")
+
+elif choice.startswith("6."):
+    st.header("🛵 6. Delivery Time Estimator")
+    m,mae,r2 = M["delivery"]
+    st.metric("MAE", f"{mae:.2f} min"); st.metric("R²", f"{r2:.3f}")
+    c1,c2,c3=st.columns(3)
+    dist=c1.slider("Distance km",0.5,15.0,6.0); hour=c2.slider("Hour",8,22,18); items=c3.slider("Items",1,7,3)
+    c4,c5=st.columns(2)
+    weather=c4.selectbox("Weather",["Clear","Rain","Snow"]); vehicle=c5.selectbox("Vehicle",["Bike","Scooter","Car"])
+    inp=pd.DataFrame([{"distance_km":dist,"hour":hour,"weather":weather,"vehicle":vehicle,"num_items":items}])
+    if st.button("Estimate Time", key="p6"):
+        st.success(f"**Estimated: {m.predict(inp)[0]:.0f} minutes**")
+
+elif choice.startswith("7."):
+    st.header("🛍️ 7. Customer Grouping (K-Means)")
+    cdf,scores,best = M["customer"]
+    st.write("Silhouette scores (higher = better):")
+    st.bar_chart(pd.Series(scores))
+    st.success(f"Best k = {best}")
+    st.dataframe(cdf.groupby("group").agg(customers=("age","size"), avg_age=("age","mean"), avg_spend=("annual_spend","mean"), avg_visits=("visits_per_month","mean")).round(1))
+    st.scatter_chart(cdf, x="age", y="annual_spend", color="group")
+
+else:
+    st.header("📚 8. Book Recommender")
+    books,sim = M["books"]
+    title = st.selectbox("You liked:", books["title"].tolist())
+    if st.button("Recommend Similar Books", key="p8"):
+        i = books.index[books["title"]==title][0]
+        order = sim[i].argsort()[::-1]
+        recs = [books.loc[j,"title"] for j in order if j!=i][:3]
+        for r in recs:
+            st.success(f"📖 {r}")
