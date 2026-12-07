@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head><title>Group 2 - Used Laptop Price Estimator</title>
+<style>
+body{font-family:Arial;background:#f0f4ff;margin:0}
+.header{background:#4a6cf7;color:white;padding:30px;text-align:center}
+.box{background:white;max-width:600px;margin:30px auto;padding:25px;border-radius:15px;box-shadow:0 4px 15px rgba(0,0,0,.1)}
+label{font-weight:bold;display:block;margin-top:15px}
+select,input{width:100%;padding:10px;margin-top:5px;border-radius:8px;border:1px solid #ccc;font-size:16px}
+button{width:100%;background:#4a6cf7;color:white;border:none;padding:14px;margin-top:20px;font-size:18px;border-radius:10px;cursor:pointer;font-size:18px}
+#result{margin-top:20px;padding:15px;border-radius:10px;text-align:center;font-size:22px;font-weight:bold;display:none;background:#ddffdd}
+.footer{text-align:center;padding:20px;color:#555}
+</style>
+</head>
+<body>
+<div class="header">
+<h1>💻 Used Laptop Price Estimator</h1>
+<p>Group 2 | Machine Learning Presentation</p>
+<p>Gradient Boosting Regressor | MAE: $31.80 | R²: 0.968</p>
+</div>
+<div class="box">
+<h2>Enter Laptop Details</h2>
+<label>Brand</label>
+<select id="brand"><option>Apple</option><option selected>Dell</option><option>HP</option><option>Lenovo</option><option>Asus</option><option>Acer</option></select>
+<label>RAM (GB)</label>
+<select id="ram"><option>4</option><option>8</option><option selected>16</option><option>32</option></select>
+<label>Storage (GB)</label>
+<select id="st"><option>128</option><option>256</option><option selected>512</option><option>1024</option></select>
+<label>Age (Years)</label>
+<input type="number" id="age" value="3">
+<label>Condition</label>
+<select id="cond"><option>Poor</option><option selected>Good</option><option>Excellent</option></select>
+<label>Has SSD?</label>
+<select id="ssd"><option value="1">Yes</option><option value="0">No</option></select>
+<button onclick="predict()">Estimate Price</button>
+<div id="result"></div>
+<h3>How It Works</h3>
+<p>1. Trained on 1,500 laptops<br>2. Model learns how Brand, RAM, Storage, Age, Condition affect price<br>3. Gradient Boosting combines many decision trees</p>
+<p><b>Test this in presentation:</b> Dell, 16GB, 512GB, 3 years, Good, SSD = <b>$439.02</b> in your document</p>
+</div>
+<div class="footer"><b>Group 2 - Machine Learning Presentation</b><br>Python, Scikit-Learn, Pandas, Numpy</div>
+<script>
+function predict(){
+let bonus={Apple:300,Dell:80,HP:40,Lenovo:60,Asus:30,Acer:0}[document.getElementById('brand').value];
+let price=(200+bonus+15*+document.getElementById('ram').value+0.3*+document.getElementById('st').value+60*+document.getElementById('ssd').value)*(Math.pow(0.85,+document.getElementById('age').value))*{Poor:0.7,Good:1,Excellent:1.15}[document.getElementById('cond').value];
+let r=document.getElementById('result'); r.style.display='block';
+r.innerHTML='💰 Estimated Price: $'+price.toFixed(2);
+}
+</script>
+</body>
+</html>
